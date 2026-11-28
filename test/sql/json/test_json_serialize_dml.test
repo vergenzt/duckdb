@@ -259,47 +259,48 @@ SELECT json_deserialize_sql('{"statements":[{"type":42}]}');
 ----
 Parser Error: property 'type' expected type 'string', but got type: 'uint'
 
-# json_execute_serialized_sql only executes SELECT statements
+# json_execute_serialized_sql runs DML too, returning the changed row count or the RETURNING columns
 query I
 SELECT * FROM json_execute_serialized_sql(json_serialize_sql('SELECT 42'));
 ----
 42
 
-statement error
-SELECT * FROM json_execute_serialized_sql(json_serialize_sql('INSERT INTO tbl VALUES (1, ''a'')'));
-----
-Binder Error: json_execute_serialized_sql expects a SELECT statement
-
-statement error
-SELECT * FROM json_execute_serialized_sql(json_serialize_sql('UPDATE tbl SET s = ''b'''));
-----
-Binder Error: json_execute_serialized_sql expects a SELECT statement
-
-statement error
-SELECT * FROM json_execute_serialized_sql(json_serialize_sql('DELETE FROM tbl'));
-----
-Binder Error: json_execute_serialized_sql expects a SELECT statement
-
 query I
-SELECT count(*) FROM tbl;
+SELECT * FROM json_execute_serialized_sql(json_serialize_sql('INSERT INTO tbl VALUES (1, ''a''), (2, ''b'')'));
 ----
-0
-
-# the pragma form re-executes the deserialized statement text, so it can run DML
-statement ok
-PRAGMA json_execute_serialized_sql(json_serialize_sql('INSERT INTO tbl VALUES (1, ''a''), (2, ''b'')'));
+2
 
 query II
-PRAGMA json_execute_serialized_sql(json_serialize_sql('UPDATE tbl SET s = upper(s) WHERE i = 2 RETURNING *'));
+SELECT * FROM json_execute_serialized_sql(json_serialize_sql('UPDATE tbl SET s = upper(s) WHERE i = 2 RETURNING *'));
 ----
 2	B
 
-query II
-PRAGMA json_execute_serialized_sql(json_serialize_sql('DELETE FROM tbl WHERE i = 1 RETURNING *'));
+query I
+SELECT * FROM json_execute_serialized_sql(json_serialize_sql('DELETE FROM tbl WHERE i = 1'));
 ----
-1	a
+1
 
 query II
 SELECT * FROM tbl;
 ----
 2	B
+
+# the pragma form re-executes the deserialized statement text
+statement ok
+PRAGMA json_execute_serialized_sql(json_serialize_sql('INSERT INTO tbl VALUES (3, ''c''), (4, ''d'')'));
+
+query II
+PRAGMA json_execute_serialized_sql(json_serialize_sql('UPDATE tbl SET s = upper(s) WHERE i = 4 RETURNING *'));
+----
+4	D
+
+query II
+PRAGMA json_execute_serialized_sql(json_serialize_sql('DELETE FROM tbl WHERE i = 3 RETURNING *'));
+----
+3	c
+
+query II
+SELECT * FROM tbl ORDER BY i;
+----
+2	B
+4	D
