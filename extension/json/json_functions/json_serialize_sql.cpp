@@ -359,7 +359,9 @@ struct ExecuteSqlTableFunction {
 		}
 		result->query = stmts[0]->ToString();
 		result->statement = std::move(stmts[0]);
-		// a parameter in a part of the statement that is never bound is ignored, so only prepare sees parameters
+
+		// Execution demands a value for every parameter in this map, even one in a part of the statement that is
+		// never bound. Clear it so the prepare below decides, from the plan, whether the statement has parameters.
 		result->statement->named_param_map.clear();
 
 		// without query text, a prepare error keeps its position for the outer query to report
